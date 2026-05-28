@@ -1,0 +1,13 @@
+{
+  "name": "marco-instagram-bot",
+  "version": "1.0.0",
+  "description": "Instagram AI Auto Reply Bot — @official_marco_22",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "axios": "^1.6.0"
+  }
+}
