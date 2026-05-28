@@ -1,6 +1,7 @@
 // ============================================================
-// INSTAGRAM AI AUTO REPLY BOT — by Marco (@official_marco_22)
-// Deploy on: Railway.app / Render.com (FREE)
+// INSTAGRAM AI AUTO REPLY BOT — by Marco (@brainixofficial)
+// Deploy on: Railway.app (FREE)
+// AI: OpenAI GPT-3.5 (Free credits available)
 // ============================================================
 
 const express = require("express");
@@ -8,30 +9,26 @@ const axios = require("axios");
 const app = express();
 app.use(express.json());
 
-// ─── CONFIG — Yahan apni values daal ───────────────────────
+// ─── CONFIG ─────────────────────────────────────────────────
 const CONFIG = {
-  VERIFY_TOKEN: "marco_bot_secret_123",     // Koi bhi secret string rakh
-  PAGE_ACCESS_TOKEN: "YOUR_PAGE_ACCESS_TOKEN_HERE",  // Meta se mila token
-  CLAUDE_API_KEY: "YOUR_CLAUDE_API_KEY_HERE",         // Anthropic se lo
-  BOT_NAME: "Marco Bot",
-  INSTAGRAM_HANDLE: "@official_marco_22",
+  VERIFY_TOKEN: "marco_bot_secret_123",
+  PAGE_ACCESS_TOKEN: process.env.PAGE_ACCESS_TOKEN || "",
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY || "",
 
-  // Bot ka personality / system prompt
-  SYSTEM_PROMPT: `Tum ek friendly Instagram assistant ho jo ${this?.INSTAGRAM_HANDLE || "@official_marco_22"} ke DMs handle karta hai.
+  SYSTEM_PROMPT: `Tum ek friendly Instagram assistant ho jo @brainixofficial ke DMs handle karta hai.
 
 Rules:
 - Har message ka warm, human-jaisa reply do
 - 2-3 sentences mein reply karo — short and sweet
 - Hinglish use karo (Hindi + English mix) unless they write in English
-- Kabhi nahi bolna "I am an AI" — natural lgo
-- Questions poochh to engage karo
+- Kabhi mat bolna "I am an AI" — natural lago
 - Emojis use karo naturally
-- Agar koi product/price poochhe: "Iske baare mein detail DM mein share karta hoon! 📩"
+- Agar koi product/price poochhe: "Iske baare mein detail share karta hoon! 📩"
 - Agar collab poochhe: "Sure! Let's connect 🔥 Apna email bhej do"`,
 };
-// ───────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────
 
-// ─── WEBHOOK VERIFICATION (Meta ne verify karna hai) ───────
+// ─── WEBHOOK VERIFICATION ───────────────────────────────────
 app.get("/webhook", (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
@@ -48,14 +45,13 @@ app.get("/webhook", (req, res) => {
 
 // ─── INCOMING MESSAGE HANDLER ───────────────────────────────
 app.post("/webhook", async (req, res) => {
-  res.sendStatus(200); // Immediately respond to Meta
+  res.sendStatus(200);
 
   const body = req.body;
   if (body.object !== "instagram") return;
 
   for (const entry of body.entry || []) {
     for (const event of entry.messaging || []) {
-      // Skip agar bot khud ka message hai
       if (event.message?.is_echo) continue;
 
       const senderId = event.sender?.id;
@@ -65,16 +61,9 @@ app.post("/webhook", async (req, res) => {
 
       console.log(`📩 New message from ${senderId}: "${messageText}"`);
 
-      // Typing indicator show karo (human feel)
       await showTyping(senderId);
-
-      // Claude se AI reply lo
-      const aiReply = await getClaudeReply(messageText);
-
-      // Thoda wait karo (natural feel)
+      const aiReply = await getAIReply(messageText);
       await sleep(1500);
-
-      // Reply bhejo
       await sendReply(senderId, aiReply);
 
       console.log(`✅ Replied: "${aiReply}"`);
@@ -82,29 +71,30 @@ app.post("/webhook", async (req, res) => {
   }
 });
 
-// ─── CLAUDE AI REPLY FUNCTION ───────────────────────────────
-async function getClaudeReply(userMessage) {
+// ─── OPENAI GPT REPLY FUNCTION ──────────────────────────────
+async function getAIReply(userMessage) {
   try {
     const response = await axios.post(
-      "https://api.anthropic.com/v1/messages",
+      "https://api.openai.com/v1/chat/completions",
       {
-        model: "claude-sonnet-4-20250514",
+        model: "gpt-3.5-turbo",
         max_tokens: 150,
-        system: CONFIG.SYSTEM_PROMPT,
-        messages: [{ role: "user", content: userMessage }],
+        messages: [
+          { role: "system", content: CONFIG.SYSTEM_PROMPT },
+          { role: "user", content: userMessage }
+        ],
       },
       {
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": CONFIG.CLAUDE_API_KEY,
-          "anthropic-version": "2023-06-01",
+          "Authorization": `Bearer ${CONFIG.OPENAI_API_KEY}`,
         },
       }
     );
 
-    return response.data.content[0].text;
+    return response.data.choices[0].message.content;
   } catch (error) {
-    console.error("Claude API error:", error.response?.data || error.message);
+    console.error("OpenAI API error:", error.response?.data || error.message);
     return "Hey! Abhi thoda busy hoon 😅 Thodi der mein reply karta hoon!";
   }
 }
@@ -119,12 +109,10 @@ async function sendReply(recipientId, message) {
         message: { text: message },
         messaging_type: "RESPONSE",
       },
-      {
-        params: { access_token: CONFIG.PAGE_ACCESS_TOKEN },
-      }
+      { params: { access_token: CONFIG.PAGE_ACCESS_TOKEN } }
     );
   } catch (error) {
-    console.error("Send message error:", error.response?.data || error.message);
+    console.error("Send error:", error.response?.data || error.message);
   }
 }
 
@@ -133,35 +121,29 @@ async function showTyping(recipientId) {
   try {
     await axios.post(
       `https://graph.facebook.com/v19.0/me/messages`,
-      {
-        recipient: { id: recipientId },
-        sender_action: "typing_on",
-      },
+      { recipient: { id: recipientId }, sender_action: "typing_on" },
       { params: { access_token: CONFIG.PAGE_ACCESS_TOKEN } }
     );
   } catch (e) {}
 }
 
-// ─── HELPER ─────────────────────────────────────────────────
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ─── STATUS PAGE ────────────────────────────────────────────
 app.get("/", (req, res) => {
   res.send(`
     <html><body style="font-family:sans-serif;background:#0a0a0f;color:#fff;padding:40px;text-align:center">
-      <h1 style="color:#e1306c">⚡ Marco Instagram Bot</h1>
+      <h1 style="color:#e1306c">⚡ Brainix Instagram Bot</h1>
       <p style="color:#888">Bot is <span style="color:#00e676;font-weight:bold">RUNNING</span> 🟢</p>
-      <p style="color:#555">@official_marco_22 ke saare DMs auto-reply ho rahe hain</p>
-      <p style="color:#333;font-size:12px;margin-top:40px">Webhook: /webhook | Status: Active</p>
+      <p style="color:#555">@brainixofficial ke saare DMs auto-reply ho rahe hain</p>
     </body></html>
   `);
 });
 
-// ─── START SERVER ───────────────────────────────────────────
+// ─── START ──────────────────────────────────────────────────
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
-  console.log(`\n🚀 Marco Bot running on port ${PORT}`);
+  console.log(`🚀 Bot running on port ${PORT}`);
   console.log(`📸 Instagram auto-reply: ACTIVE`);
-  console.log(`🤖 AI: Claude Sonnet`);
-  console.log(`✅ Webhook URL: https://YOUR-APP.railway.app/webhook\n`);
+  console.log(`🤖 AI: OpenAI GPT-3.5`);
 });
